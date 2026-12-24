@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <meta charset="utf-8">
-<title>Labo Courbes : graphiques et régression</title>
+<title>Physique-CCML</title>
 <meta name="claude:search" content="Outil pour tracer des données expérimentales et ajuster une courbe de tendance sans programmer. On colle deux colonnes, on écrit une équation, on obtient les paramètres avec leur écart-type et un graphique personnalisable.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
@@ -16,17 +16,17 @@ section{background:var(--card);border:1px solid var(--line);border-radius:6px;pa
 input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:5px 7px;max-width:100%}
 input[type=color]{width:48px;height:32px;padding:2px}
 button{cursor:pointer}.go{background:var(--acc);color:var(--on);border:0;font-weight:700;padding:9px 16px}
-.scroll{max-height:320px;overflow:auto}table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:0;text-align:left}td input,th input{width:100%;border:0;border-radius:0}th input{font-weight:700}
+.scroll{max-height:320px;overflow:auto}table{border-collapse:collapse;width:100%}#tb input,th input{min-width:0}.scroll table{table-layout:fixed}td,th{border:1px solid var(--line);padding:0;text-align:left}td input,th input{width:100%;border:0;border-radius:0}th input{font-weight:700}
 .eq{display:flex;gap:8px;align-items:center;font-size:1.4rem}math-field{flex:1;min-width:0;background:#fff;color:#14303a;color-scheme:light;--contains-highlight-background-color:#e2f1f2;--selection-background-color:#b9e0e3;--selection-color:#14303a;--contains-highlight-color:#14303a;--caret-color:#006d77;--placeholder-color:#006d77;--primary-color:#006d77;border:2px solid var(--acc);border-radius:4px;padding:6px}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.opts label{display:flex;flex-direction:column;font-size:.85rem}.opts label.c{flex-direction:row;gap:6px;align-items:center}
-#plot{height:500px;background:#fff}#msg{font-weight:700;white-space:pre-line}small{display:block;margin:6px 0}
-@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}#plot{height:380px}}
+#plot{height:720px;background:#fff}#msg{font-weight:700;white-space:pre-line}small{display:block;margin:6px 0}
+@media(max-width:800px){main{grid-template-columns:minmax(0,1fr)}#plot{height:600px}}
 </style>
 <main>
-<h1>Labo Courbes</h1>
+<h1>Modélisation de données</h1>
 <div>
-<section><h2>1. Données</h2><small>Cliquez dans une case et collez vos colonnes (Excel, Sheets). La virgule et le point décimal sont acceptés.</small>
-<div class="scroll"><table><thead><tr><th><input id="hx" value="Temps (s)" aria-label="Titre de la colonne x"></th><th><input id="hy" value="Tension (V)" aria-label="Titre de la colonne y"></th></tr></thead><tbody id="tb"></tbody></table></div>
+<section><h2>1. Données</h2><small>Cliquez dans une case et collez vos colonnes (Excel, Sheets). La 3<sup>e</sup> colonne (incertitude en y) est facultative. La virgule et le point décimal sont acceptés.</small>
+<div class="scroll"><table><thead><tr><th><input id="hx" value="Temps (s)" aria-label="Titre de la colonne x"></th><th><input id="hy" value="Tension (V)" aria-label="Titre de la colonne y"></th><th><input value="Incertitude y" readonly aria-label="Incertitude en y"></th></tr></thead><tbody id="tb"></tbody></table></div>
 <p><button id="add">Ajouter des lignes</button> <button id="clr">Effacer les données</button></p></section>
 <section><h2>2. Équation de la courbe</h2>
 <div class="eq"><i>y =</i><span id="slot" style="flex:1;min-width:0;display:flex"></span></div>
@@ -3177,11 +3177,11 @@ const ML=customElements.get('math-field');ML.fontsDirectory=null;ML.soundsDirect
 const mf=document.createElement('math-field');mf.id='mf';mf.setAttribute('aria-label','Équation en fonction de x');$('slot').append(mf);mf.value='a e^{-bx}+c';
 let model=null,best=null;
 const num=s=>{s=String(s).replace(/\s/g,'').replace('−','-').replace(',','.');return s===''?NaN:Number(s)};
-function rows(n){while(n--){const r=tb.insertRow();for(let c=0;c<2;c++){const i=document.createElement('input');i.inputMode='decimal';i.setAttribute('aria-label',(c?'y':'x')+' ligne '+tb.rows.length);r.insertCell().append(i)}}}
+function rows(n){while(n--){const r=tb.insertRow();for(let c=0;c<3;c++){const i=document.createElement('input');i.inputMode='decimal';i.setAttribute('aria-label',['x','y','Incertitude y'][c]+' ligne '+tb.rows.length);r.insertCell().append(i)}}}
 const cell=(r,c)=>tb.rows[r].cells[c].firstChild;
-function data(){const d=[];let bad=0;for(const r of tb.rows){const a=r.cells[0].firstChild.value,b=r.cells[1].firstChild.value;if(!a&&!b)continue;const x=num(a),y=num(b);isFinite(x)&&isFinite(y)?d.push([x,y]):bad++}return{d,bad}}
+function data(){const d=[];let bad=0;for(const r of tb.rows){const[a,b,u]=[...r.cells].map(c=>c.firstChild.value);if(!a&&!b)continue;const x=num(a),y=num(b),s=u.trim()?num(u):0;isFinite(x)&&isFinite(y)&&s>=0?d.push([x,y,s]):bad++}return{d,bad}}
 tb.addEventListener('paste',e=>{const t=e.clipboardData.getData('text').trim();if(!/[\t\n;]/.test(t))return;e.preventDefault();const td=e.target.parentNode,r0=td.parentNode.sectionRowIndex,c0=td.cellIndex;
-t.split(/\r?\n/).forEach((l,i)=>{if(r0+i>=tb.rows.length)rows(1);l.trim().split(/\t|;|\s+/).slice(0,2-c0).forEach((v,j)=>cell(r0+i,c0+j).value=v)});reset()});
+t.split(/\r?\n/).forEach((l,i)=>{if(r0+i>=tb.rows.length)rows(1);l.trim().split(/\t|;|\s+/).slice(0,3-c0).forEach((v,j)=>cell(r0+i,c0+j).value=v)});reset()});
 /* LaTeX vers fonction */
 const F={sin:Math.sin,cos:Math.cos,tan:Math.tan,ln:Math.log,log:Math.log10,exp:Math.exp,arcsin:Math.asin,arccos:Math.acos,arctan:Math.atan,sinh:Math.sinh,cosh:Math.cosh,tanh:Math.tanh};
 const G='alpha beta gamma delta epsilon varepsilon theta lambda mu nu rho sigma tau phi varphi omega Delta Omega Phi'.split(' ');
@@ -3240,18 +3240,24 @@ const my=d.reduce((a,q)=>a+q[1],0)/d.length,tot=d.reduce((a,q)=>a+(q[1]-my)**2,0
 m.textContent=(bad?`${bad} ligne(s) invalide(s) ignorée(s). `:'')+(C?'':'Les paramètres ne sont pas indépendants : simplifiez l’équation.');draw()}
 function draw(){if(!window.Plotly){$('msg').textContent='Le module graphique n’a pas pu être chargé.';return}const v=i=>$(i).value,c=i=>$(i).checked,{d}=data();
 const tr=[{x:d.map(q=>q[0]),y:d.map(q=>q[1]),mode:'markers',name:v('n1'),marker:{color:v('mc'),symbol:v('ms'),size:+v('msz'),line:{width:v('ms').includes('open')?2:0}}}];
+const err={type:'data',array:d.map(q=>q[2]),visible:d.some(q=>q[2]>0),color:v('mc'),thickness:1.2,width:4};tr[0].error_y=err;
 if(best&&d.length){const xs=d.map(q=>q[0]);let a=isFinite(num(v('x0')))?num(v('x0')):Math.min(...xs),z=isFinite(num(v('x1')))?num(v('x1')):Math.max(...xs);const p=Object.fromEntries(model.names.map((k,i)=>[k,best.v[i]])),log=c('lx')&&a>0;
-const X=Array.from({length:600},(_,i)=>log?a*(z/a)**(i/599):a+(z-a)*i/599);tr.push({x:X,y:X.map(x=>{const y=model.f(p,x);return isFinite(y)?y:null}),mode:'lines',name:v('n2'),line:{color:v('lc'),width:+v('lw'),dash:v('ls')}})}
+const X=Array.from({length:600},(_,i)=>log?a*(z/a)**(i/599):a+(z-a)*i/599);tr.push({x:X,y:X.map(x=>{const y=model.f(p,x);return isFinite(y)?y:null}),mode:'lines',name:v('n2'),line:{color:v('lc'),width:+v('lw'),dash:v('ls')}});
+tr.push({...tr[0],y:d.map(q=>{const r=q[1]-model.f(p,q[0]);return isFinite(r)?r:null}),xaxis:'x2',yaxis:'y2',showlegend:false,name:'Résidus'})}
+else tr.push({x:[],y:[],xaxis:'x2',yaxis:'y2',showlegend:false})
 const axis=(h,k,lg)=>{const o={title:{text:v(h).replace(/</g,'‹')},type:lg?'log':'linear',showgrid:c('grid'),gridcolor:'#ccc',minor:{showgrid:c('minor'),gridcolor:'#eee'},showline:true,mirror:true,linecolor:'#000',ticks:'outside',zeroline:false,automargin:true};
 let a=num(v(k+'0')),z=num(v(k+'1'));if(lg){a=Math.log10(a);z=Math.log10(z)}if(isFinite(a)||isFinite(z))o.range=[isFinite(a)?a:null,isFinite(z)?z:null],o.autorange=isFinite(a)?(isFinite(z)?false:'max'):'min';const step=num(v(k+'step')),dec=v(k+'dec');if(dec!=='')o.tickformat='.'+dec+'f';
 if(step>0&&!lg&&d.length){const q=d.map(e=>e[k==='x'?0:1]),span=(isFinite(z)?z:Math.max(...q))-(isFinite(a)?a:Math.min(...q));if(Math.abs(span)/step<=100)Object.assign(o,{tickmode:'linear',tick0:0,dtick:step})}return o};
-Plotly.react('plot',tr,{xaxis:axis('hx','x',c('lx')),yaxis:axis('hy','y',c('ly')),showlegend:c('leg'),legend:{orientation:'h',y:1.08},separators:', ',paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{color:'#000',family:v('ff'),size:+v('fs')||14},margin:{t:40,r:20}},{responsive:true,displaylogo:false})}
-rows(12);[[0,'5,02'],[1,'3,35'],[2,'2,31'],[3,'1,69'],[4,'1,32'],[5,'1,08'],[6,'0,95'],[7,'0,85']].forEach((q,r)=>{cell(r,0).value=q[0];cell(r,1).value=q[1]});
+const xa=axis('hx','x',c('lx')),ya=axis('hy','y',c('ly')),re=axis('hy','y',false);
+for(const k of['range','autorange','tickmode','tick0','dtick','tickformat'])delete re[k];
+Object.assign(re,{title:{text:'Résidus'},domain:[0,.21],anchor:'x2',zeroline:true,zerolinecolor:'#777'});ya.domain=[.37,1];
+Plotly.react('plot',tr,{xaxis:{...xa,anchor:'y'},xaxis2:{...xa,anchor:'y2',matches:'x'},yaxis:ya,yaxis2:re,showlegend:c('leg'),legend:{orientation:'h',y:1.02,yanchor:'bottom'},separators:', ',paper_bgcolor:'#fff',plot_bgcolor:'#fff',font:{color:'#000',family:v('ff'),size:+v('fs')||14},margin:{t:40,r:20}},{responsive:true,displaylogo:false})}
+rows(12);[[0,'5,02'],[1,'3,35'],[2,'2,31'],[3,'1,69'],[4,'1,32'],[5,'1,08'],[6,'0,95'],[7,'0,85']].forEach((q,r)=>{cell(r,0).value=q[0];cell(r,1).value=q[1];cell(r,2).value='0,02'});
 $('add').onclick=()=>rows(10);$('clr').onclick=()=>{tb.textContent='';rows(12);reset()};
 tb.addEventListener('input',reset);mf.addEventListener('input',()=>{params();best=null;$('res').textContent='';draw()});
 $('o').addEventListener('input',draw);$('hx').oninput=$('hy').oninput=draw;$('fit').onclick=fit;
 let dl=null;window.claude?.use?.('downloads').then(x=>dl=x);
-$('png').onclick=async()=>{try{const u=await Plotly.toImage('plot',{format:'png',width:900,height:600,scale:3});
+$('png').onclick=async()=>{try{const u=await Plotly.toImage('plot',{format:'png',width:900,height:850,scale:3});
 if(dl)await dl.save({filename:'graphique.png',data:new Blob([Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/png'})}).catch(async e=>{throw e});
 else{const a=document.createElement('a');a.href=u;a.download='graphique.png';a.click()}}catch(e){$('msg').textContent='Le téléchargement n’a pas abouti. Vous pouvez utiliser l’icône d’appareil photo au-dessus du graphique.'}};
 params();fit();
